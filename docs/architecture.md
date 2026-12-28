@@ -30,20 +30,29 @@ OctoFit Tracker is a three-tier application for a school fitness program. The st
 
 Record your plan here before editing code.
 
-- Presentation tier decision:
-- Logic tier decision:
-- Data tier decision:
-- Activity tracking approach:
-- Team management approach:
-- Leaderboard approach:
-- Workout suggestions approach:
+- Presentation tier decision: Implement route components in `octofit-tracker/frontend/src/components` that use the shared `src/api/client.ts` helper for relative `/api` requests. Keep rendering, loading, empty, and error-state behavior in React components and use Bootstrap for presentation.
+- Logic tier decision: Keep Express route handlers thin in `octofit-tracker/backend/src/routes/api.ts` and put validation, database operations, calculations, and recommendation behavior in explicit functions in `octofit-tracker/backend/src/services/octofitService.ts`. Return deliberate 4xx responses for invalid input and use the existing Express error middleware for consistent JSON error responses.
+- Data tier decision: Define required Mongoose fields and relationships in `octofit-tracker/backend/src/models`. Keep stable demo records in `seed.ts`, preserve unrelated application data, reconcile demo team membership idempotently, and use the shared database configuration rather than direct connection logic.
+- Activity tracking approach: Validate `userId`, `teamId`, `type`, and `minutes` before writing. Confirm that both references are well-formed ObjectIds and identify existing users and teams; respond with a 4xx rather than allowing a cast error or 500. Create an activity with computed positive points, the submitted fields, and `occurredAt`, then expose created and listed records through the API.
+- Team management approach: Require `name` and `mascot`, default `members` to an empty array, and retain submitted team fields and member ObjectIds. Reject missing names with `400`; list and create teams through the service layer.
+- Leaderboard approach: Aggregate `points` by each team's activities, sort descending, and assign a 1-based rank. Return only `teamName`, `totalPoints`, and `rank`, and include teams with no activities only if the contract or seeded data requires them; the current tests expect activity-backed teams only.
+- Workout suggestions approach: Look up the user by the decoded `:userEmail` path parameter, return `404` for an unknown email, and derive a preferred workout focus from the user's fitness goal or recent activity pattern. Rank matching workouts first and return their title, focus, duration, difficulty, and a reason explaining the match.
 
 ## Test plan
 
 Record the commands you run and what each failure means.
 
 - Data-tier command: `npm run test:data --prefix octofit-tracker/backend`
+  - Inspect: 5 tests; 4 currently fail and 1 passes.
+  - These failures mean the User, Team, Activity, and Workout Mongoose schemas lack required fields and validation. The seed test currently passes, but seed behavior must remain idempotent and preserve unrelated records and existing demo fixtures.
 - API command: `npm run test:api --prefix octofit-tracker/backend`
+  - Inspect: 4 tests; all 4 currently fail.
+  - Failures mean activity and team creation are not implemented, leaderboard aggregation returns no entries, and workout suggestions do not select a user-specific result. Invalid activity/team input must return 4xx responses, never cast-error 500 responses.
 - Frontend command: `npm test --prefix octofit-tracker/frontend`
+  - Inspect: 15 tests; all 15 currently fail.
+  - Failures mean the activity, team, leaderboard, and workout route components are placeholders and do not fetch or render API data. Implement accessible loading, empty, success, and API-error states for every route; workouts must request `mona@example.com` through the shared API client.
 - Backend build command: `npm run build --prefix octofit-tracker/backend`
+  - Verify: TypeScript compilation must pass after logic and service changes, with no emit.
 - Frontend build command: `npm run build --prefix octofit-tracker/frontend`
+  - Verify: TypeScript compilation and Vite production bundling must both pass after presentation changes.
+- Smallest implementation order: 1) Mongoose data contracts and required fields, 2) backend services and routes, 3) React data fetching and accessible states, 4) backend build and frontend build. Rerun the matching test immediately after each tier; do not implement presentation code until backend contracts pass.
